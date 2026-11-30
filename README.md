@@ -11,7 +11,7 @@ TaskFlow is a task management API built with FastAPI and PostgreSQL.
 The project has two deployment environments:
 
 - **Docker Compose:** the API, PostgreSQL and Nginx reverse proxy, with private remote access through Tailscale Serve.
-- **K3s:** a Kubernetes deployment with two API replicas, PostgreSQL StatefulSet and persistent storage, Traefik Ingress, TLS, NetworkPolicies, resource management, and autoscaling.
+- **K3s:** a Kubernetes deployment managed through a Helm release, with a PostgreSQL StatefulSet and persistent storage, Traefik Ingress, TLS, NetworkPolicies, resource management, and autoscaling (1–3 API replicas, managed by HPA).
 
 The project also includes monitoring and alerting using Prometheus, Node Exporter, Alertmanager, Grafana and Telegram. A GitHub Actions pipeline now runs tests, builds and publishes Docker images to GHCR, and deploys a specific image revision to K3s over private Tailscale connectivity and restricted SSH.
 
@@ -36,6 +36,7 @@ The project also includes monitoring and alerting using Prometheus, Node Exporte
                            |
                     postgres_data
 
+
 ```
 
 ### Monitoring
@@ -54,6 +55,7 @@ The project also includes monitoring and alerting using Prometheus, Node Exporte
                Grafana         Alertmanager
                   |                 |
               Dashboards      Telegram Alerts
+
 
 ```
 
@@ -77,6 +79,7 @@ The project also includes monitoring and alerting using Prometheus, Node Exporte
                                   postgres-pvc
 
        NetworkPolicies restrict workload ingress
+
 
 ```
 
@@ -111,25 +114,27 @@ The Kubernetes environment is separate from the Docker Compose deployment, with 
 
 ```
 .
-├── app/
-│   ├── routers/
-│   │   ├── __init__.py
-│   │   └── tasks.py
+├── app
 │   ├── config.py
 │   ├── database.py
 │   ├── __init__.py
 │   ├── main.py
 │   ├── models.py
+│   ├── routers
+│   │   ├── __init__.py
+│   │   └── tasks.py
 │   └── schemas.py
-├── docker/
-│   └── nginx/
+├── docker
+│   └── nginx
 │       └── compose.yaml
-├── docs/
-│   ├── architecture/
+├── docker-compose.yml
+├── Dockerfile
+├── docs
+│   ├── architecture
 │   │   └── overview.md
-│   ├── decisions/
-│   ├── incidents/
-│   └── learning-log/
+│   ├── decisions
+│   ├── incidents
+│   └── learning-log
 │       ├── 2026-11-03.md
 │       ├── 2026-11-04.md
 │       ├── 2026-11-05.md
@@ -146,22 +151,28 @@ The Kubernetes environment is separate from the Docker Compose deployment, with 
 │       ├── 2026-11-21.md
 │       ├── 2026-11-22.md
 │       ├── 2026-11-23.md
-│       └── 2026-11-24.md
-├── helm/
-│   └── taskflow/
-│       ├── templates/
+│       ├── 2026-11-24.md
+│       ├── 2026-11-29.md
+│       └── 2026-11-30.md
+├── helm
+│   └── taskflow
+│       ├── Chart.yaml
+│       ├── templates
 │       │   ├── configmap.yaml
 │       │   ├── deployment.yaml
 │       │   ├── _helpers.tpl
+│       │   ├── hpa.yaml
 │       │   ├── ingress.yaml
+│       │   ├── networkpolicy-api.yaml
+│       │   ├── networkpolicy-postgres.yaml
 │       │   ├── postgres-headless.yaml
 │       │   ├── postgres-service.yaml
 │       │   ├── postgres-statefulset.yaml
 │       │   ├── serviceaccount.yaml
 │       │   └── service.yaml
-│       ├── Chart.yaml
 │       └── values.yaml
-├── k8s/
+├── index.html
+├── k8s
 │   ├── api-service.yaml
 │   ├── configmap.yaml
 │   ├── deployment.yaml
@@ -176,30 +187,29 @@ The Kubernetes environment is separate from the Docker Compose deployment, with 
 │   ├── postgres-service.yaml
 │   ├── postgres-statefulset.yaml
 │   └── serviceaccount.yaml
-├── prometheus/
-│   ├── rules/
-│   │   └── alerts.yml
-│   ├── alertmanager.yml
-│   └── prometheus.yml
-├── tests/
-│   ├── __init__.py
-│   └── test_health.py
-├── secrets/
-│   └── telegram_bot_token
-├── docker-compose.yml
-├── Dockerfile
-├── index.html
 ├── nginx.conf
+├── prometheus
+│   ├── alertmanager.yml
+│   ├── prometheus.yml
+│   └── rules
+│       └── alerts.yml
 ├── README.md
 ├── requirements.txt
-└── taskflow-backup.sql
+├── secrets
+│   └── telegram_bot_token
+├── taskflow-backup-2026-11-24.sql
+├── taskflow-backup.sql
+└── tests
+    ├── __init__.py
+    └── test_health.py
+
 
 ```
 
 - `app/` — FastAPI application, database configuration, models, schemas and task routes.
 - `docker/` and the root Compose files — Docker Compose setup and Nginx-related configuration.
 - `k8s/` — Kubernetes manifests for the K3s deployment.
-- `helm/taskflow/` — Helm chart templates and chart values. The chart has been linted and rendered locally; it has not been installed as a Helm release in the live cluster.
+- `helm/taskflow/` — Helm chart templates and values. The chart is installed as the `taskflow` Helm release in the `taskflow` namespace and is used to manage the API, PostgreSQL, HPA, NetworkPolicies and related Kubernetes resources.
 - `prometheus/` — Prometheus and Alertmanager configuration, including alert rules.
 - `tests/` — application tests used by CI.
 - `docs/` — architecture documentation, decision records, incident notes and dated learning logs.
@@ -218,6 +228,7 @@ The Kubernetes environment is separate from the Docker Compose deployment, with 
 ```
 git clone https://github.com/KuroHakke003/taskflow-devops.git
 cd taskflow-devops
+
 ```
 
 ### 2. Configure environment variables
@@ -229,6 +240,7 @@ Create `.env` from `.env.example` and adjust values as needed. The Compose deplo
 ```
 docker compose pull
 docker compose up -d
+
 ```
 
 ### 4. Check status and logs
@@ -236,6 +248,7 @@ docker compose up -d
 ```
 docker compose ps
 docker logs api_service
+
 ```
 
 ## Application Access
@@ -287,6 +300,7 @@ Update K3s Deployment image
     v
 Wait for rollout status
 
+
 ```
 
 ### CI: testing
@@ -307,6 +321,7 @@ Image repository:
 
 ```
 ghcr.io/kurohakke003/taskflow-devops
+
 
 ```
 
@@ -375,12 +390,14 @@ Example uptime query:
 ```
 time() - node_boot_time_seconds
 
+
 ```
 
 Example network receive rate:
 
 ```
 rate(node_network_receive_bytes_total[5m])
+
 
 ```
 
@@ -442,7 +459,7 @@ The API Deployment uses `/health/live` for liveness and `/health/ready` for read
 | **Workload** | **Resource** | **Request** | **Limit** |
 | ------------ | ------------ | ----------- | --------- |
 | TaskFlow API | CPU          | 100m        | 500m      |
-| TaskFlow API | Memory       | 128Mi       | 256Mi     |
+| TaskFlow API | Memory       | 128Mi       | 512Mi     |
 | PostgreSQL   | CPU          | 100m        | 500m      |
 | PostgreSQL   | Memory       | 128Mi       | 512Mi     |
 
@@ -477,7 +494,7 @@ Two NetworkPolicies are applied in the `taskflow` namespace.
 
 **PostgreSQL policy:** allows ingress on TCP/5432 only from TaskFlow API Pods in the namespace.
 
-**API policy:** allows ingress on TCP/8000 from permitted namespace workloads and Traefik in `kube-system`; egress is not currently restricted.
+**API policy:** allows ingress on TCP/8000 from Traefik in `kube-system`; egress is restricted to PostgreSQL on TCP/5432 and DNS (TCP/UDP 53) through the configured DNS Pods.
 
 Network isolation was tested using temporary Pods and a temporary namespace:
 
@@ -503,28 +520,41 @@ Self-signed certificates are used for this learning environment and are not equi
 
 ## Helm
 
-A Helm chart is maintained under `helm/taskflow/` to template and package Kubernetes configuration.
+The TaskFlow Kubernetes deployment is managed through the Helm chart in `helm/taskflow/`. The chart was validated, used to adopt the existing K3s resources into a Helm release, and used for hands-on release lifecycle practice.
 
-### Chart progress
+### Chart contents
 
-- Initialized chart structure and `Chart.yaml`.
-- Created reusable template helpers for chart names, labels and selectors in `_helpers.tpl`.
-- Templated the API Deployment and parameterized replicas, image, pull policy, service port, resources and security settings.
-- Added Pod and container security settings, including non-root execution, `fsGroup`, privilege escalation restrictions, dropped capabilities and read-only root filesystem.
-- Included resource requests/limits, environment references and health probes in chart configuration.
-- Aligned Deployment selectors and Pod labels with the existing live Deployment.
-- Aligned resource naming and Service selectors with existing Kubernetes resources.
-- Aligned Ingress host, TLS Secret and Service backend settings.
-- Checked PostgreSQL resource references and persistent storage settings without modifying the live database.
+- Chart metadata and reusable helpers for names, labels and selectors.
+- Templated API Deployment and configurable image, resources, environment, service port and security settings.
+- Pod and container security settings, including non-root execution, `fsGroup`, privilege escalation restrictions, dropped capabilities and read-only root filesystem.
+- ConfigMap-based application configuration and references to Kubernetes Secrets.
+- Health probes and resource requests/limits.
+- PostgreSQL StatefulSet and Services.
+- Existing PostgreSQL PVC reference (`postgres-pvc`), retained during Helm adoption.
+- Traefik Ingress with hostname and TLS configuration.
+- Horizontal Pod Autoscaler (HPA), configured for CPU and memory targets.
+- API and PostgreSQL NetworkPolicies.
 
-### Validation
+### Validation and release management
 
-```
+The chart was validated using:
+
+```bash
 helm lint helm/taskflow
 helm template taskflow helm/taskflow -n taskflow
 ```
 
-Both validation commands passed. The chart was rendered and inspected locally but has not been installed into or used to adopt the live cluster resources. Helm release installation, upgrades and rollbacks remain future practice.
+The Helm release was installed/adopted into the existing `taskflow` namespace and the existing PostgreSQL persistent claim was retained.
+
+Release management practice included:
+
+- Previewing an upgrade with `helm upgrade --dry-run`.
+- Changing application configuration through `values.yaml` and applying it with `helm upgrade`.
+- Inspecting release history and revision states with `helm history`.
+- Rolling the release back to a previous revision using `helm rollback`.
+- Observing that a rollback creates a new revision while earlier revisions remain in the release history.
+
+The live release includes the HPA and both NetworkPolicies. Helm is now used to manage the chart's Kubernetes resources.
 
 ## Backup and Recovery
 
@@ -561,7 +591,6 @@ The script implements:
 - Removed `sudo` from the script and used an absolute `kubectl` path.
 
 A failure scenario was tested using an incorrect Pod name. The script exited on failure, removed its temporary file and did not proceed with retention cleanup. An automated backup was subsequently restored and verified with all three task records.
-
 
 ## Operations and Troubleshooting
 
@@ -662,12 +691,12 @@ The troubleshooting process helped validate the runner's private network connect
 - [x] Traefik Ingress and external routing
 - [x] TLS configuration and HTTPS testing
 - [x] Helm chart templating, linting and rendering validation
+- [x] Helm release installation/adoption, upgrade and rollback practice
 - [x] Automated Kubernetes CI/CD deployment through GitHub Actions, GHCR, Tailscale and restricted SSH
 - [x] Kubernetes troubleshooting, rolling updates, failed rollout recovery, targeted rollback, readiness probe troubleshooting and HPA investigation
 
 ### Planned
 
-- [ ] Helm release installation, upgrades and rollbacks
 - [ ] Terraform and Infrastructure as Code
 - [ ] AWS fundamentals and cloud infrastructure
 - [ ] Terraform-managed AWS infrastructure
