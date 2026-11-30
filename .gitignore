@@ -8,3 +8,10 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.tfstate.lock.info

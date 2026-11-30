@@ -87,28 +87,29 @@ The Kubernetes environment is separate from the Docker Compose deployment, with 
 
 ## Technology Stack
 
-| **Area**             | **Technologies**                                              |
-| -------------------- | ------------------------------------------------------------- |
-| Application          | Python 3.12, FastAPI, Uvicorn                                 |
-| Database             | PostgreSQL 16                                                 |
-| Database access      | SQLAlchemy 2, psycopg                                         |
-| Containers           | Docker, Docker Compose                                        |
-| Reverse proxy        | Nginx                                                         |
-| CI/CD                | GitHub Actions                                                |
-| Container registry   | GitHub Container Registry (GHCR)                              |
-| Private connectivity | Tailscale, SSH                                                |
-| Kubernetes           | K3s, kubectl, Ingress, Traefik                                |
-| Packaging            | Helm                                                          |
-| Kubernetes workloads | Deployments, StatefulSets, Pods                               |
-| Networking           | ClusterIP Services, Headless Services, NetworkPolicies        |
-| Configuration        | ConfigMaps, Kubernetes Secrets                                |
-| Storage              | PersistentVolumes, PersistentVolumeClaims, local-path         |
-| Scaling              | Horizontal Pod Autoscaler (HPA)                               |
-| Container security   | SecurityContext, non-root containers, capability restrictions |
-| Monitoring           | Prometheus, Node Exporter                                     |
-| Visualization        | Grafana                                                       |
-| Alerting             | Alertmanager, Telegram                                        |
-| Metrics queries      | PromQL                                                        |
+| **Area**               | **Technologies**                                              |
+| ---------------------- | ------------------------------------------------------------- |
+| Application            | Python 3.12, FastAPI, Uvicorn                                 |
+| Database               | PostgreSQL 16                                                 |
+| Database access        | SQLAlchemy 2, psycopg                                         |
+| Containers             | Docker, Docker Compose                                        |
+| Reverse proxy          | Nginx                                                         |
+| CI/CD                  | GitHub Actions                                                |
+| Container registry     | GitHub Container Registry (GHCR)                              |
+| Private connectivity   | Tailscale, SSH                                                |
+| Kubernetes             | K3s, kubectl, Ingress, Traefik                                |
+| Packaging              | Helm                                                          |
+| Infrastructure as Code | Terraform (initial local-provider practice)                   |
+| Kubernetes workloads   | Deployments, StatefulSets, Pods                               |
+| Networking             | ClusterIP Services, Headless Services, NetworkPolicies        |
+| Configuration          | ConfigMaps, Kubernetes Secrets                                |
+| Storage                | PersistentVolumes, PersistentVolumeClaims, local-path         |
+| Scaling                | Horizontal Pod Autoscaler (HPA)                               |
+| Container security     | SecurityContext, non-root containers, capability restrictions |
+| Monitoring             | Prometheus, Node Exporter                                     |
+| Visualization          | Grafana                                                       |
+| Alerting               | Alertmanager, Telegram                                        |
+| Metrics queries        | PromQL                                                        |
 
 ## Repository Structure
 
@@ -199,6 +200,10 @@ The Kubernetes environment is separate from the Docker Compose deployment, with 
 │   └── telegram_bot_token
 ├── taskflow-backup-2026-11-24.sql
 ├── taskflow-backup.sql
+├── terraform
+│   ├── main.tf
+│   ├── provider.tf
+│   └── variables.tf
 └── tests
     ├── __init__.py
     └── test_health.py
@@ -211,6 +216,7 @@ The Kubernetes environment is separate from the Docker Compose deployment, with 
 - `k8s/` — Kubernetes manifests for the K3s deployment.
 - `helm/taskflow/` — Helm chart templates and values. The chart is installed as the `taskflow` Helm release in the `taskflow` namespace and is used to manage the API, PostgreSQL, HPA, NetworkPolicies and related Kubernetes resources.
 - `prometheus/` — Prometheus and Alertmanager configuration, including alert rules.
+- `terraform/` — initial Terraform configuration used to practice providers, resources, state, drift detection and input variables. Local state files and real `.tfvars` files are intentionally not shown in the repository tree.
 - `tests/` — application tests used by CI.
 - `docs/` — architecture documentation, decision records, incident notes and dated learning logs.
 - `secrets/` and `taskflow-backup.sql` — local sensitive material. These must not be committed or exposed publicly; ensure they are excluded by `.gitignore` and rotate any credentials if they were exposed.
@@ -539,7 +545,7 @@ The TaskFlow Kubernetes deployment is managed through the Helm chart in `helm/ta
 
 The chart was validated using:
 
-```bash
+```
 helm lint helm/taskflow
 helm template taskflow helm/taskflow -n taskflow
 ```
@@ -555,6 +561,35 @@ Release management practice included:
 - Observing that a rollback creates a new revision while earlier revisions remain in the release history.
 
 The live release includes the HPA and both NetworkPolicies. Helm is now used to manage the chart's Kubernetes resources.
+
+## Terraform and Infrastructure as Code
+
+Initial Terraform practice has started in the `terraform/` directory. The current exercise uses the HashiCorp Local provider to learn Terraform's core workflow without creating cloud resources or incurring cloud costs.
+
+### Current configuration
+
+- `provider.tf` — declares the required `hashicorp/local` provider.
+- `main.tf` — defines a `local_file` resource that manages `/tmp/taskflow-terraform.txt`.
+- `variables.tf` — declares the `file_path` and `file_content` input variables, including their types, descriptions and default values.
+- `terraform.tfvars` — supplies concrete values for the input variables.
+
+### Concepts practiced
+
+- Installing Terraform and initializing a working directory with `terraform init`.
+- Declaring a provider and a resource.
+- Previewing changes with `terraform plan` and applying them with `terraform apply`.
+- Inspecting managed resources with `terraform state list` and `terraform state show`.
+- Observing drift after manually changing a Terraform-managed file, then restoring the desired configuration.
+- Separating resource configuration from input values with `variables.tf` and references such as `var.file_path`.
+- Overriding a variable from the command line with `-var`.
+- Supplying variable values through the automatically loaded `terraform.tfvars` file.
+- Reviewing a planned resource replacement (`-/+`) when the local file content changes.
+
+### State and sensitive files
+
+Terraform state records the relationship between configuration and managed resources and may contain sensitive values. Do not commit `terraform.tfstate`, `terraform.tfstate.backup`, or real `*.tfvars` files. Keep them excluded through `.gitignore`. The provider lock file (`.terraform.lock.hcl`) should normally be committed so provider selections are reproducible.
+
+This is an introductory local-provider exercise. Terraform-managed AWS infrastructure, remote state, environment-specific variable files and cloud deployment have not yet been implemented.
 
 ## Backup and Recovery
 
@@ -697,7 +732,7 @@ The troubleshooting process helped validate the runner's private network connect
 
 ### Planned
 
-- [ ] Terraform and Infrastructure as Code
+- [ ] Complete Terraform fundamentals and Infrastructure as Code practice
 - [ ] AWS fundamentals and cloud infrastructure
 - [ ] Terraform-managed AWS infrastructure
 - [ ] EKS deployment and cloud-based TaskFlow portfolio environment
