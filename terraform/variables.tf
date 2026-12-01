@@ -9,3 +9,8 @@ variable "file_content" {
   type = string
   default = "Created by Terraform"
 }
+
+variable "environment" {
+  type = string
+  default = "dev"
+}
